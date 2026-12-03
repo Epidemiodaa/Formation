@@ -40,7 +40,7 @@ const PHASES_ALL = PHASES.concat('Quiz'); // Quiz = quiz de fin de séquence
 const API = { login, me, profil, updateProfile, enroll, unenroll, course, openDoc, markDoc, startTest, submitTest,
   getMessages, postMessage, editMessage, deleteMessage,
   adminLogin, adminOverview, adminSaveCourse, adminAddDoc, adminAddQuestion,
-  adminCourseDetail, adminDelete, adminAddBloc, adminImporterMPE: adminImporterMPE_, adminDeleteCourse, adminUpdate, adminImportQuestions, adminSaveSequence, adminMoveSequence, adminDeleteSequence, adminSetCourseImage, adminSetModuleImage, adminUploadImage, adminAddPage, adminGetPage, adminSavePage, getPage, notifs };
+  adminCourseDetail, adminDelete, adminAddBloc, adminImporterMPE: adminImporterMPE_, adminImporterCholera: adminImporterCholera_, adminDeleteCourse, adminUpdate, adminImportQuestions, adminSaveSequence, adminMoveSequence, adminDeleteSequence, adminSetCourseImage, adminSetModuleImage, adminUploadImage, adminAddPage, adminGetPage, adminSavePage, getPage, notifs };
 
 function doPost(e) {
   try {
@@ -422,6 +422,12 @@ function adminImporterMPE_(pw) {
   admin_(pw);
   if (typeof importerCoursMPE !== 'function') return { ok: false, message: 'Ajoutez le fichier Seed.gs au projet Apps Script, puis redéployez.' };
   return importerCoursMPE();
+}
+/** Import du cours Choléra : nécessite le fichier SeedCholera.gs dans le projet (sans lui, le reste de la plateforme fonctionne quand même). */
+function adminImporterCholera_(pw) {
+  admin_(pw);
+  if (typeof importerCoursCholera !== 'function') return { ok: false, message: 'Ajoutez le fichier SeedCholera.gs au projet Apps Script, puis redéployez.' };
+  return importerCoursCholera();
 }
 /** Supprime un cours et tout ce qui s'y rattache (documents, textes, questions, inscriptions, résultats, messages). */
 function adminDeleteCourse(pw, cid) {

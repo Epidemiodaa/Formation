@@ -431,12 +431,14 @@ async function adminIn() { adminPw = $('#aw').value; const r = await api('adminL
 async function adminHome() {
   const r = await api('adminOverview', adminPw); if (!r.ok) return alert(r.message);
   view(`<h2>Administration</h2><div class="card"><h3>Nouveau cours</h3><input id="ct" placeholder="Titre"><textarea id="cd" rows="2" placeholder="Description"></textarea><select id="cm"><option value="modules">Par modules (séquences avec quiz et introduction animée)</option><option value="simple">Simple (une seule présentation)</option></select><button onclick="newCourse()">Créer le cours</button>
-  <button class="s" onclick="importMPE()">Importer le cours MPE (20 questions)</button></div>
+  <button class="s" onclick="importMPE()">Importer le cours MPE (20 questions)</button>
+  <button class="s" onclick="importCholera()">Importer le cours Choléra (leçon illustrée + quiz)</button></div>
   ${r.cours.map(c => `<div class="card"><b>${esc(c.titre)}</b> ${c.actif ? '' : '<span class="er">(masqué)</span>'}<p class="mu">${c.inscrits} inscrit(s) · ${c.documents} document(s) · ${c.pre} Q pré-test · ${c.post} Q post-test · moyenne pré ${c.moyPre ?? '–'} % / post ${c.moyPost ?? '–'} %</p>
   <button class="s" onclick="adminCourse('${c.id}')">Gérer / modifier</button> <button class="l" onclick="delCourse('${c.id}')">Supprimer</button></div>`).join('')}
   <p class="mu">Les utilisateurs et leurs mots de passe sont dans l’onglet « Users » du Google Sheet, modifiables à la main.</p>`);
 }
 async function newCourse() { const r = await api('adminSaveCourse', adminPw, { titre: $('#ct').value, description: $('#cd').value, mode: $('#cm').value }); r.ok ? adminCourse(r.id) : alert(r.message); }
+async function importCholera() { if (!confirm('Importer le cours Choléra (1 module : leçon illustrée + quiz de 12 questions, pré-test facultatif) ?')) return; const r = await api('adminImporterCholera', adminPw); alert(r.message || 'Fait.'); adminHome(); }
 async function importMPE() { if (!confirm('Importer le cours MPE avec ses 20 questions en pré-test et en post-test ?')) return; const r = await api('adminImporterMPE', adminPw); alert(r.message || 'Fait.'); adminHome(); }
 async function saveCourse(id) {
   const r = await api('adminSaveCourse', adminPw, { id, titre: $('#ct').value, description: $('#cd').value, actif: $('#ca').checked, mode: $('#cmode').value, pretest: $('#cpre').value, seuil: $('#cseuil').value });

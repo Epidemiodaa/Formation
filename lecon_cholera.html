@@ -267,6 +267,7 @@ img{max-width:100%;border-radius:10px}
 <li>Prévenir : eau potable, mains propres, aliments cuits, chlore.</li></ol></div>
 <p><a class="btn" href="https://www.youtube.com/watch?v=jG1VNSCsP5Q" target="_blank" rel="noopener">▶ Voir la vidéo « The Story of Cholera » (Global Health Media Project, 4 min 30)</a></p>
 <div class="key"><b>Prochaine étape :</b> fermez cette leçon, puis passez le <b>quiz du module « Choléra »</b> pour valider vos acquis.</div>
+<div id="endmark" style="height:2px"></div>
 </section>
 </main>
 <div class="nav"><button class="s" id="prev">← Précédent</button><span id="pos"></span><button id="next">Suivant →</button></div>
@@ -345,10 +346,16 @@ $$('.mq[data-id]').forEach(function(el){buildQ(el,QS[el.getAttribute('data-id')]
 /* ---- verrou : le bouton Suivant reste bloqué tant qu'il reste une question ---- */
 function checkGate(){var all=$$('.mq,[data-g]',secs[i]),left=all.filter(function(e){return !e.classList.contains('done')}).length,last=i===secs.length-1;
  $('#next').disabled=last||left>0;$('#pos').textContent=(i+1)+' / '+secs.length+' · '+secs[i].getAttribute('data-t')+(left?' · ✋ '+left+' à faire':'');}
+
+/* ---- fin de lecture : prévient la plateforme (qui coche « J'ai lu ce document en entier ») ---- */
+var finSent=false;function signalFin(){if(finSent)return;finSent=true;try{if(window.parent&&window.parent!==window)window.parent.postMessage({lecon:'fin'},'*')}catch(e){}}
+function watchFin(){if(finSent||i!==secs.length-1)return;var m=$('#endmark');if(!m)return;
+ if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){if(es[0].isIntersecting&&i===secs.length-1){io.disconnect();signalFin()}},{threshold:.1});io.observe(m);}
+ else setTimeout(function(){if(i===secs.length-1)signalFin()},4000);}
 var spkT=0;
 function show(n){stopVoice();auto=false;if($('#sauto'))$('#sauto').textContent='▶ Lecture auto';i=Math.max(0,Math.min(secs.length-1,n));secs.forEach(function(s,k){s.classList.toggle('on',k===i)});
  $('#pb').style.width=((i+1)/secs.length*100)+'%';$('#prev').disabled=i===0;window.scrollTo(0,0);lastUser=0;
- if(i===secs.length-1)$('#score').textContent=first+' / '+totalQ;checkGate();
+ if(i===secs.length-1){$('#score').textContent=first+' / '+totalQ;setTimeout(watchFin,400);}checkGate();
  if($('#story',secs[i]))showFr(fi,false);clearTimeout(spkT);spkT=setTimeout(function(){speakSection(secs[i])},250);}
 $('#prev').onclick=function(){show(i-1)};$('#next').onclick=function(){show(i+1)};
 

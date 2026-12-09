@@ -14,7 +14,7 @@ const TABS = {
   Users: ['id', 'pseudo', 'motdepasse', 'jeton', 'cree'],
   // pretest : « obligatoire » (défaut, vide) ou « facultatif » (cours accessible sans pré-test) ; seuil : note de réussite des quiz en % (vide = 70, 0 = aucune exigence)
   // cree = date de création (pour signaler un nouveau cours) ; image = adresse de l'image de couverture
-  // mode : « modules » (séquences : documents puis quiz, introduction animée) ; vide ou « simple » = cours d'une seule présentation, sans modules (comportement d'origine)
+  // mode : tout nouveau cours est « modules » (un ou plusieurs modules : leçons HTML obligatoires, ressources facultatives, puis quiz) ; « simple » = anciens cours (convertis en modules à leur ouverture par l'administrateur)
   Cours: ['id', 'titre', 'description', 'actif', 'pretest', 'seuil', 'cree', 'image', 'mode'],
   // facultatif = TRUE : ressource complémentaire, consultable par tous les inscrits mais sans obligation de lecture
   // sequence = id de la séquence ; vide = document hors séquence
@@ -40,7 +40,7 @@ const PHASES_ALL = PHASES.concat('Quiz'); // Quiz = quiz de fin de séquence
 const API = { login, me, profil, updateProfile, enroll, unenroll, course, openDoc, markDoc, startTest, submitTest,
   getMessages, postMessage, editMessage, deleteMessage,
   adminLogin, adminOverview, adminSaveCourse, adminAddDoc, adminAddQuestion,
-  adminCourseDetail, adminDelete, adminAddBloc, adminImporterMPE: adminImporterMPE_, adminImporterCholera: adminImporterCholera_, adminDeleteCourse, adminUpdate, adminImportQuestions, adminSaveSequence, adminMoveSequence, adminDeleteSequence, adminSetCourseImage, adminSetModuleImage, adminUploadImage, adminAddPage, adminGetPage, adminSavePage, getPage, notifs };
+  adminCourseDetail, adminDelete, adminAddBloc, adminImporterMPE: adminImporterMPE_, adminImporterCholera: adminImporterCholera_, adminImporterMPEHtml: adminImporterMPEHtml_, adminDeleteCourse, adminUpdate, adminImportQuestions, adminSaveSequence, adminMoveSequence, adminDeleteSequence, adminSetCourseImage, adminSetModuleImage, adminUploadImage, adminAddPage, adminGetPage, adminSavePage, getPage, notifs };
 
 function doPost(e) {
   try {
@@ -358,11 +358,11 @@ function adminSaveCourse(pw, c) {
   const titre = S(c && c.titre).trim().slice(0, 120); if (!titre) return { ok: false, message: 'Titre requis.' };
   const desc = S(c.description || '').slice(0, 500);
   const ex = c.id && rows_('Cours').filter(x => S(x.id) === S(c.id))[0];
-  const mode = c.mode === 'modules' ? 'modules' : 'simple', pre = c.pretest === 'facultatif' ? 'facultatif' : 'obligatoire', sc = S(c.seuil === undefined ? '' : c.seuil).trim(), seuil = sc === '' ? '' : Math.max(0, Math.min(100, Number(sc) || 0));
+  const mode = 'modules', pre = c.pretest === 'facultatif' ? 'facultatif' : 'obligatoire', sc = S(c.seuil === undefined ? '' : c.seuil).trim(), seuil = sc === '' ? '' : Math.max(0, Math.min(100, Number(sc) || 0));
   if (ex) { set_('Cours', ex._r, 'titre', titre); set_('Cours', ex._r, 'description', desc); set_('Cours', ex._r, 'actif', c.actif !== false);
     if (c.mode !== undefined) set_('Cours', ex._r, 'mode', mode); if (c.pretest !== undefined) set_('Cours', ex._r, 'pretest', pre); if (c.seuil !== undefined) set_('Cours', ex._r, 'seuil', seuil); return { ok: true, id: S(c.id) }; }
   const id = id_('c'); add_('Cours', { id, titre, description: desc, actif: true, pretest: pre, seuil, mode });
-  if (mode === 'modules') add_('Sequences', { id: id_('s'), cours: id, titre: 'Introduction et généralités', ordre: 1 }); // premier module : introduction (quiz facultatif)
+  if (mode === 'modules') add_('Sequences', { id: id_('s'), cours: id, titre: 'Module 1', ordre: 1 }); // tout cours est organisé en modules
   return { ok: true, id };
 }
 /** doc : { titre, url } ou { titre, fichier: { nom, mime, b64 } } (déposé dans Drive, lisible par lien). */
@@ -377,7 +377,7 @@ function adminAddDoc(pw, cid, doc) {
   }
   if (!url) return { ok: false, message: 'Indiquez un lien ou un fichier.' };
   const type = kind_(url, doc.fichier && doc.fichier.nom, doc.fichier && doc.fichier.mime);
-  add_('Documents', { type, id: id_('d'), cours: S(cid), titre: S(doc.titre || (doc.fichier && doc.fichier.nom) || 'Document').slice(0, 120), url, facultatif: doc.facultatif === true, sequence: seqOk_(cid, doc.sequence) });
+  add_('Documents', { type, id: id_('d'), cours: S(cid), titre: S(doc.titre || (doc.fichier && doc.fichier.nom) || 'Document').slice(0, 120), url, facultatif: true, sequence: seqOk_(cid, doc.sequence) }); // fichiers et liens = toujours des ressources facultatives ; seules les leçons HTML peuvent être obligatoires
   return { ok: true };
 }
 function adminAddQuestion(pw, cid, q) {
@@ -424,6 +424,11 @@ function adminImporterMPE_(pw) {
   return importerCoursMPE();
 }
 /** Import du cours Choléra : nécessite le fichier SeedCholera.gs dans le projet (sans lui, le reste de la plateforme fonctionne quand même). */
+function adminImporterMPEHtml_(pw) {
+  admin_(pw);
+  if (typeof importerCoursMPEHtml !== 'function') return { ok: false, message: 'Ajoutez le fichier SeedMPE.gs au projet Apps Script, puis redéployez.' };
+  return importerCoursMPEHtml();
+}
 function adminImporterCholera_(pw) {
   admin_(pw);
   if (typeof importerCoursCholera !== 'function') return { ok: false, message: 'Ajoutez le fichier SeedCholera.gs au projet Apps Script, puis redéployez.' };
@@ -449,7 +454,7 @@ function adminUpdate(pw, table, id, champs) {
   const r = rows_(table).filter(x => S(x.id) === S(id))[0]; if (!r) return { ok: false, message: 'Élément introuvable.' };
   for (const k of Object.keys(champs || {})) {
     if (ok.indexOf(k) < 0) continue;
-    if (k === 'facultatif') { set_(table, r._r, k, champs[k] === true || S(champs[k]).toLowerCase() === 'true'); continue; }
+    if (k === 'facultatif') { const fac = champs[k] === true || S(champs[k]).toLowerCase() === 'true'; set_(table, r._r, k, S(r.url).indexOf('html:') === 0 ? fac : true); continue; } /* hors leçon HTML : toujours facultatif */
     if (k === 'sequence') { set_(table, r._r, k, seqOk_(r.cours, champs[k])); continue; }
     const v = S(champs[k]).trim();
     if (k === 'phase' && PHASES.indexOf(v) < 0) return { ok: false, message: 'Phase inconnue.' };

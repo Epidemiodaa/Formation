@@ -483,8 +483,8 @@ function admin() {
 async function adminIn() { adminPw = $('#aw').value; const r = await api('adminLogin', adminPw); r.ok ? adminHome() : ($('#m').textContent = r.message); }
 async function adminHome() {
   const r = await api('adminOverview', adminPw); if (!r.ok) return alert(r.message);
-  view(`<h2>Administration</h2><div class="card"><h3>Nouveau cours</h3><input id="ct" placeholder="Titre"><textarea id="cd" rows="2" placeholder="Description"></textarea><select id="cm"><option value="modules">Par modules (séquences avec quiz et introduction animée)</option><option value="simple">Simple (une seule présentation)</option></select><button onclick="newCourse()">Créer le cours</button>
-  <button class="s" onclick="importMPE()">Importer le cours MPE (20 questions)</button>
+  view(`<h2>Administration</h2><div class="card"><h3>Nouveau cours</h3><input id="ct" placeholder="Titre"><textarea id="cd" rows="2" placeholder="Description"></textarea><input type="hidden" id="cm" value="modules"><p class="mu">Chaque cours est une suite de modules : une ou plusieurs leçons HTML à lire, des ressources facultatives, puis un quiz. Le bouton « ➕ Ajouter un module » se trouve dans la page du cours.</p><button onclick="newCourse()">Créer le cours</button>
+  <button class="s" onclick="importMPE()">Importer le cours MPE (module 1 : définitions de cas et prélèvements)</button>
   <button class="s" onclick="importCholera()">Importer le cours Choléra (leçon illustrée + quiz)</button></div>
   ${r.cours.map(c => `<div class="card"><b>${esc(c.titre)}</b> ${c.actif ? '' : '<span class="er">(masqué)</span>'}<p class="mu">${c.inscrits} inscrit(s) · ${c.documents} document(s) · ${c.pre} Q pré-test · ${c.post} Q post-test · moyenne pré ${c.moyPre ?? '–'} % / post ${c.moyPost ?? '–'} %</p>
   <button class="s" onclick="adminCourse('${c.id}')">Gérer / modifier</button> <button class="l" onclick="delCourse('${c.id}')">Supprimer</button></div>`).join('')}
@@ -492,7 +492,7 @@ async function adminHome() {
 }
 async function newCourse() { const r = await api('adminSaveCourse', adminPw, { titre: $('#ct').value, description: $('#cd').value, mode: $('#cm').value }); r.ok ? adminCourse(r.id) : alert(r.message); }
 async function importCholera() { if (!confirm('Importer le cours Choléra (1 module : leçon illustrée + quiz de 12 questions, pré-test facultatif) ?')) return; const r = await api('adminImporterCholera', adminPw); alert(r.message || 'Fait.'); adminHome(); }
-async function importMPE() { if (!confirm('Importer le cours MPE avec ses 20 questions en pré-test et en post-test ?')) return; const r = await api('adminImporterMPE', adminPw); alert(r.message || 'Fait.'); adminHome(); }
+async function importMPE() { if (!confirm('Importer le cours MPE : module 1 « Définitions de cas et prélèvements » (leçon HTML + quiz de 12 questions, pré-test facultatif) ?')) return; const r = await api('adminImporterMPEHtml', adminPw); alert(r.message || 'Fait.'); adminHome(); }
 async function saveCourse(id) {
   const r = await api('adminSaveCourse', adminPw, { id, titre: $('#ct').value, description: $('#cd').value, actif: $('#ca').checked, mode: $('#cmode').value, pretest: $('#cpre').value, seuil: $('#cseuil').value });
   r.ok ? (alert('Enregistré.'), adminCourse(id)) : alert(r.message);
@@ -513,6 +513,7 @@ async function edit(t, rid, cid) {
 async function del(table, rid, cid) { if (confirm('Supprimer cet élément ?')) { await api('adminDelete', adminPw, table, rid); adminCourse(cid); } }
 async function adminCourse(id) {
   const r = await api('adminCourseDetail', adminPw, id); if (!r.ok) return alert(r.message);
+  if (r.cours.mode !== 'modules') { const s = await api('adminSaveCourse', adminPw, { id, titre: r.cours.titre, description: r.cours.description, actif: r.cours.actif, mode: 'modules' }); if (s.ok) return adminCourse(id); }
   admDet = r; const c = r.cours, row = (t, rid, label) => `<div class="msg">${label} <button class="l" onclick="edit('${t}','${rid}','${id}')">Modifier</button><button class="l" onclick="del('${t}','${rid}','${id}')">Supprimer</button></div>`;
   view(`<button class="s" onclick="adminHome()">← Retour</button><h2>${esc(c.titre)}</h2>
   <div class="card"><h3>Informations du cours</h3><input id="ct" value="${esc(c.titre)}"><textarea id="cd" rows="3" placeholder="Description">${esc(c.description)}</textarea>
@@ -520,24 +521,24 @@ async function adminCourse(id) {
   <label>Image de présentation du cours (affichée à la place du simple titre ; un clic dessus ouvre le cours)</label>
   ${c.image ? `<div class="cov big"><img src="${esc(c.image)}" alt=""></div>` : '<p class="mu">Aucune image pour le moment.</p>'}
   <input id="cimg" type="file" accept="image/*"><input id="cimu" placeholder="… ou lien d’une image (https://…)"><button class="s" onclick="saveImage('${id}')">Enregistrer l’image</button>${c.image ? ' <button class="l" onclick="saveImage(\'' + id + '\',true)">Retirer l’image</button>' : ''}
-  <label>Organisation du cours</label><select id="cmode"><option value="simple" ${c.mode === 'modules' ? '' : 'selected'}>Simple : une seule présentation (documents à lire, puis post-test)</option><option value="modules" ${c.mode === 'modules' ? 'selected' : ''}>Par modules : plusieurs séquences avec quiz et introduction animée</option></select>
+  <input type="hidden" id="cmode" value="modules">
   <label>Pré-test</label><select id="cpre"><option value="obligatoire" ${c.pretest === 'facultatif' ? '' : 'selected'}>Obligatoire avant d’accéder au cours</option><option value="facultatif" ${c.pretest === 'facultatif' ? 'selected' : ''}>Facultatif : le cours est accessible tout de suite</option></select>
   <label>Note de réussite des quiz de module (%) — le module suivant ne s’ouvre qu’après un quiz réussi ; 0 = aucune exigence</label><input id="cseuil" type="number" min="0" max="100" value="${c.seuil}"><button onclick="saveCourse('${id}')">Enregistrer</button></div>
   <div class="card"><h3>Texte sur la page du cours</h3>${r.blocs.map(b => row('Blocs', b.id, '<b>' + esc(b.titre) + '</b> ' + esc(b.texte).slice(0, 80))).join('')}
   <input id="bt" placeholder="Titre (facultatif)"><textarea id="bx" rows="3" placeholder="Texte : objectifs, consignes, résumé…"></textarea><button onclick="addBloc('${id}')">Ajouter</button></div>
-  ${c.mode !== 'modules' ? '<div class="card"><h3>Organisation</h3><p class="mu">Ce cours est une présentation unique (sans modules). Pour créer des modules avec quiz et introductions animées, choisissez « Par modules » dans « Organisation du cours » ci-dessus, puis enregistrez.</p></div>' : `<div class="card"><h3>Modules du cours</h3><p class="mu">Un cours est une suite de modules : l’apprenant lit les documents obligatoires d’une séquence, passe son quiz, puis accède à le module suivante. Le post-test s’ouvre après la dernière. Glissez plusieurs fichiers à la fois dans la zone voulue (ou cliquez sur « choisissez-les »), et glissez un document existant d’une zone à l’autre pour changer son statut ou sa séquence.</p>
+  ${false ? '<div class="card"><h3>Organisation</h3><p class="mu">Ce cours est une présentation unique (sans modules). Pour créer des modules avec quiz et introductions animées, choisissez « Par modules » dans « Organisation du cours » ci-dessus, puis enregistrez.</p></div>' : `<div class="card"><h3>Modules du cours</h3><p class="mu">Tous les modules ont la même présentation : <b>leçons HTML</b> (lecture obligatoire), <b>ressources facultatives</b> (PowerPoint, PDF, Word, vidéo, liens), puis <b>quiz</b> de fin de module. Le module suivant s’ouvre quand les leçons sont lues et le quiz réussi.</p><button onclick="addSeqPrompt('${id}')">➕ Ajouter un module</button>
   ${r.sequences.map((x, i) => `<div class="card" style="border-color:var(--pr)"><h3>Module ${i + 1} — ${esc(x.titre)}</h3>
     <button class="l" ${i ? '' : 'disabled'} onclick="moveSeq('${id}','${x.id}',-1)">↑ Monter</button><button class="l" ${i < r.sequences.length - 1 ? '' : 'disabled'} onclick="moveSeq('${id}','${x.id}',1)">↓ Descendre</button><button class="l" onclick="renameSeq('${id}','${x.id}')">Renommer</button><button class="l" onclick="delSeq('${id}','${x.id}')">Supprimer</button>
-    ${dzone(id, x.id, false, '📌 Documents à lire (obligatoires)', r.documents.filter(d => d.sequence === x.id && !d.facultatif))}${dzone(id, x.id, true, '📎 Ressources facultatives', r.documents.filter(d => d.sequence === x.id && d.facultatif))}
+    ${lessonZone(id, x.id, r.documents.filter(d => d.sequence === x.id && !d.facultatif))}${dzone(id, x.id, true, '📎 Autres ressources (facultatives) : PowerPoint, PDF, Word, vidéo…', r.documents.filter(d => d.sequence === x.id && d.facultatif))}
     <label>🎭 Introduction racontée par Awa et Kofi (une réplique par ligne ; commencez par « Awa: » ou « Kofi: » pour choisir qui parle ; vide = introduction automatique)</label><textarea id="si_${x.id}" rows="4">${esc(x.intro)}</textarea><button class="s" onclick="saveIntro('${id}','${x.id}')">Enregistrer l’introduction</button>
     <label>🖼️ Photo du module (affichée avec son titre sur la page du cours ; un clic dessus ouvre le module)</label>${x.image ? `<div class="cov big"><img src="${esc(x.image)}" alt=""></div>` : ''}<input id="mi_${x.id}" type="file" accept="image/*"><button class="s" onclick="saveModImage('${id}','${x.id}')">Enregistrer la photo</button>${x.image ? ` <button class="l" onclick="saveModImage('${id}','${x.id}',true)">Retirer la photo</button>` : ''}
     <p class="mu">📝 Quiz : ${r.questions.filter(q => q.phase === 'Quiz' && q.sequence === x.id).length} question(s). Ajoutez-les dans « Questions » ci-dessous (choisir « Quiz — ${esc(x.titre)} »).</p></div>`).join('') || '<p class="mu">Aucune séquence pour le moment.</p>'}
-  <input id="sn" placeholder="Titre du nouveau module (ex. Présentation 2 : le prélèvement)"><button onclick="addSeq('${id}')">Ajouter un module</button></div>`}
-  <div class="card"><h3>${c.mode === 'modules' ? 'Documents hors module' : 'Documents du cours'}</h3><p class="mu">${c.mode === 'modules' ? 'Les documents obligatoires déposés ici forment une introduction lue avant le module 1. Les ressources facultatives sont consultables par tous dès le pré-test passé.' : 'Glissez plusieurs fichiers à la fois dans la zone voulue (ou cliquez sur « choisissez-les »). Les documents obligatoires doivent être lus et marqués avant le post-test ; les ressources facultatives restent consultables librement.'}</p>
-  ${dzone(id, '', false, c.mode === 'modules' ? '📌 Introduction (lecture obligatoire)' : '📌 Documents à lire (obligatoires)', r.documents.filter(d => !d.sequence && !d.facultatif))}${dzone(id, '', true, c.mode === 'modules' ? '📎 Ressources générales (facultatives)' : '📎 Ressources facultatives', r.documents.filter(d => !d.sequence && d.facultatif))}
-  <h4>Ajouter un lien</h4><select id="dsq" ${c.mode === 'modules' ? '' : 'style="display:none"'}><option value="">Hors module</option>${r.sequences.map((x, i) => `<option value="${x.id}">Module ${i + 1} — ${esc(x.titre)}</option>`).join('')}</select><input id="dt" placeholder="Titre du document"><input id="du" placeholder="Lien (Drive, YouTube, site…)"><label class="o"><input type="checkbox" id="dfac"> Facultatif (pas de lecture obligatoire)</label><button onclick="addDoc('${id}')">Ajouter le lien</button></div>
-  <div class="card" id="pgcard"><h3>🎭 Leçon HTML (module totalement en HTML)</h3><p class="mu">Écrivez ou collez une page HTML complète : mise en page libre, personnages animés, photos, vidéos, JavaScript. Elle s’affiche dans l’application, dans un cadre isolé et sécurisé. (PHP n’est pas pris en charge par l’hébergement actuel : une page HTML/JavaScript donne le même résultat pour l’apprenant.)</p><p class="mu" id="pgmode"></p><input type="hidden" id="pgid">
-  <select id="pgs" ${c.mode === 'modules' ? '' : 'style="display:none"'}><option value="">Hors module</option>${r.sequences.map((x, i) => `<option value="${x.id}">Module ${i + 1} — ${esc(x.titre)}</option>`).join('')}</select>
+  <button onclick="addSeqPrompt('${id}')" style="width:100%;font-size:1.05rem">➕ Ajouter un module</button></div>`}
+  <div class="card"><h3>Ressources générales du cours (facultatives)</h3><p class="mu">Documents complémentaires non rattachés à un module (consultables par tous). Le contenu des cours se met dans les leçons HTML des modules.</p>
+  ${dzone(id, '', true, '📎 Ressources générales', r.documents.filter(d => !d.sequence && d.facultatif))}
+  <h4>Ajouter un lien (ressource facultative)</h4><select id="dsq" ${c.mode === 'modules' ? '' : 'style="display:none"'}><option value="">Hors module</option>${r.sequences.map((x, i) => `<option value="${x.id}">Module ${i + 1} — ${esc(x.titre)}</option>`).join('')}</select><input id="dt" placeholder="Titre du document"><input id="du" placeholder="Lien (Drive, YouTube, site…)"><input type="checkbox" id="dfac" checked hidden><button onclick="addDoc('${id}')">Ajouter le lien</button></div>
+  <div class="card" id="pgcard"><h3>🎭 Ajouter ou modifier une leçon HTML</h3><p class="mu">Écrivez ou collez une page HTML complète : mise en page libre, personnages animés, photos, vidéos, JavaScript. Elle s’affiche dans l’application, dans un cadre isolé et sécurisé. (PHP n’est pas pris en charge par l’hébergement actuel : une page HTML/JavaScript donne le même résultat pour l’apprenant.)</p><p class="mu" id="pgmode"></p><input type="hidden" id="pgid">
+  <select id="pgs">${r.sequences.map((x, i) => `<option value="${x.id}">Module ${i + 1} — ${esc(x.titre)}</option>`).join('')}</select>
   <input id="pgt" placeholder="Titre de la leçon"><label class="o"><input type="checkbox" id="pgf"> Facultative (pas de lecture obligatoire)</label>
   <textarea id="pgh" rows="10" style="font-family:monospace;font-size:.85em" placeholder="<html>…</html>"></textarea>
   <button class="s" onclick="$('#pgh').value = pageTemplate()">Insérer un modèle (avec Awa)</button> <input id="pgimg" type="file" accept="image/*"><button class="s" onclick="pageImg('${id}')">Insérer une image dans le code</button>
@@ -593,6 +594,32 @@ async function uploadFiles(id, sid, fac, list) {
   if (bad.length) alert(ok + ' document(s) ajouté(s).\n\nNon ajoutés :\n' + bad.join('\n'));
   adminCourse(id);
 }
+async function addSeqPrompt(id) { const t = prompt('Titre du nouveau module (ex. Module 2 : fiche de notification et rapport hebdomadaire) :'); if (t === null || !t.trim()) return; const r = await api('adminSaveSequence', adminPw, id, { titre: t }); r.ok ? adminCourse(id) : alert(r.message); }
+/** Zone « leçons HTML » d'un module : seul contenu à lecture obligatoire. */
+const lessonZone = (id, sid, list) => `<div class="dz" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="lessonDrop(event,'${id}','${sid}')">
+  <b>📖 Leçons HTML (lecture obligatoire)</b>${list.map(d => docRow(d, id)).join('') || '<p class="mu">Aucune leçon pour le moment.</p>'}
+  <p class="mu">Déposez ici un fichier <b>.html</b>, ou <label class="lk">choisissez-le<input type="file" accept=".html,.htm" multiple hidden onchange="uploadLessons('${id}','${sid}',this.files)"></label>, ou <a href="#" onclick="newLesson('${sid}');return false">écrivez / collez le code</a>. Les leçons se lisent en entier avant le quiz.</p><div class="mu" id="lp_${sid}"></div></div>`;
+async function lessonDrop(e, id, sid) {
+  e.preventDefault(); e.currentTarget.classList.remove('over');
+  const files = e.dataTransfer.files; if (files && files.length) return uploadLessons(id, sid, files);
+  const did = e.dataTransfer.getData('text/doc'), g = did && admDet.documents.filter(x => x.id === did)[0]; if (!g) return;
+  if (g.type !== 'page') return alert('Seules les leçons HTML peuvent être obligatoires. Les autres documents restent des ressources facultatives.');
+  if (!g.facultatif && (g.sequence || '') === sid) return;
+  const r = await api('adminUpdate', adminPw, 'Documents', did, { facultatif: false, sequence: sid }); r.ok ? adminCourse(id) : alert(r.message);
+}
+async function uploadLessons(id, sid, list) {
+  const files = [...list], log = $('#lp_' + sid), bad = []; let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]; log.textContent = `Envoi ${i + 1}/${files.length} : ${f.name}…`;
+    if (!/\.html?$/i.test(f.name)) { bad.push(f.name + ' : ce n’est pas un fichier .html (les autres fichiers vont dans « Autres ressources »)'); continue; }
+    const html = await f.text(); if (html.length > 3000000) { bad.push(f.name + ' : plus de 3 Mo'); continue; }
+    const r = await api('adminAddPage', adminPw, id, { titre: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), html, facultatif: false, sequence: sid });
+    r.ok ? ok++ : bad.push(f.name + ' : ' + r.message);
+  }
+  if (bad.length) alert(ok + ' leçon(s) ajoutée(s).\n\nNon ajoutées :\n' + bad.join('\n'));
+  adminCourse(id);
+}
+function newLesson(sid) { $('#pgs').value = sid; $('#pgid').value = ''; $('#pgt').value = ''; $('#pgh').value = ''; $('#pgmode').textContent = ''; $('#pgf').checked = false; $('#pgcard').scrollIntoView({ behavior: 'smooth' }); $('#pgt').focus(); }
 async function addSeq(id) { const r = await api('adminSaveSequence', adminPw, id, { titre: $('#sn').value }); r.ok ? adminCourse(id) : alert(r.message); }
 async function renameSeq(id, sid) { const g = admDet.sequences.filter(x => x.id === sid)[0], t = prompt('Titre du module :', g.titre); if (t === null) return; const r = await api('adminSaveSequence', adminPw, id, { id: sid, titre: t }); r.ok ? adminCourse(id) : alert(r.message); }
 /** Réduit l'image (1000 px max, JPEG) avant l'envoi : plus rapide et dans les limites d'Apps Script. */
